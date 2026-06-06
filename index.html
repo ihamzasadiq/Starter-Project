@@ -180,6 +180,72 @@
         pointer-events: none;
       }
 
+      .milestone {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        pointer-events: none;
+        animation: milestone-stage 2200ms ease forwards;
+      }
+
+      .milestone-card {
+        position: relative;
+        display: grid;
+        min-width: min(320px, calc(100vw - 48px));
+        gap: 8px;
+        justify-items: center;
+        border: 2px solid var(--ink);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.92);
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.16);
+        padding: 22px 26px 20px;
+        overflow: hidden;
+        backdrop-filter: blur(16px);
+        animation: milestone-pop 2200ms cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+      }
+
+      .milestone-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+          repeating-linear-gradient(
+            90deg,
+            rgba(17, 17, 17, 0.08) 0 10px,
+            transparent 10px 20px
+          ),
+          linear-gradient(135deg, rgba(255, 214, 102, 0.35), rgba(124, 211, 252, 0.28));
+        opacity: 0.7;
+      }
+
+      .milestone-card > * {
+        position: relative;
+      }
+
+      .milestone-train {
+        font-size: 34px;
+        line-height: 1;
+        animation: milestone-train 2200ms ease-in-out forwards;
+      }
+
+      .milestone-count {
+        color: var(--ink);
+        font-size: clamp(34px, 12vw, 64px);
+        font-weight: 800;
+        line-height: 0.95;
+      }
+
+      .milestone-label {
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
       @keyframes wiggle {
         0%,
         100% {
@@ -227,9 +293,58 @@
         }
       }
 
+      @keyframes milestone-stage {
+        0%,
+        100% {
+          opacity: 0;
+        }
+
+        12%,
+        82% {
+          opacity: 1;
+        }
+      }
+
+      @keyframes milestone-pop {
+        0% {
+          transform: translateY(24px) scale(0.84) rotate(-2deg);
+        }
+
+        18% {
+          transform: translateY(0) scale(1.04) rotate(1deg);
+        }
+
+        32%,
+        78% {
+          transform: translateY(0) scale(1) rotate(0);
+        }
+
+        100% {
+          transform: translateY(-18px) scale(0.94) rotate(1deg);
+        }
+      }
+
+      @keyframes milestone-train {
+        0% {
+          transform: translateX(-120px) scaleX(-1);
+        }
+
+        34%,
+        72% {
+          transform: translateX(0) scaleX(-1);
+        }
+
+        100% {
+          transform: translateX(120px) scaleX(-1);
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .hero,
-        .train-emoji:hover {
+        .train-emoji:hover,
+        .milestone,
+        .milestone-card,
+        .milestone-train {
           animation: none;
           transition: none;
         }
@@ -294,6 +409,8 @@
       const PUFF_COUNT = 4;
       const MIN_DURATION_MS = 4500;
       const MAX_DURATION_MS = 7500;
+      const MILESTONE_INTERVAL = 10;
+      const MILESTONE_DURATION_MS = 2200;
 
       const dispatcher = document.querySelector("#dispatcher");
       const hero = document.querySelector("#hero");
@@ -308,6 +425,8 @@
       let lastLane = -1;
       let lastDirection = "rtl";
       let muted = localStorage.getItem("wtc:muted") === "1";
+      let activeMilestone = null;
+      let milestoneTimer = 0;
 
       function pick(items) {
         return items[Math.floor(Math.random() * items.length)];
@@ -336,6 +455,37 @@
 
       function removeNode(event) {
         event.currentTarget.remove();
+      }
+
+      function showMilestone(total) {
+        if (activeMilestone) activeMilestone.remove();
+        window.clearTimeout(milestoneTimer);
+
+        const milestone = document.createElement("section");
+        milestone.className = "milestone";
+        milestone.setAttribute("aria-live", "polite");
+        milestone.innerHTML = `
+          <div class="milestone-card">
+            <span class="milestone-train" aria-hidden="true">🚂</span>
+            <strong class="milestone-count">${total}</strong>
+            <span class="milestone-label">trains dispatched</span>
+          </div>
+        `;
+
+        milestone.addEventListener(
+          "animationend",
+          () => {
+            milestone.remove();
+            if (activeMilestone === milestone) activeMilestone = null;
+          },
+          { once: true }
+        );
+        dispatcher.append(milestone);
+        activeMilestone = milestone;
+        milestoneTimer = window.setTimeout(() => {
+          milestone.remove();
+          if (activeMilestone === milestone) activeMilestone = null;
+        }, MILESTONE_DURATION_MS + 200);
       }
 
       function createSteam(train, delay) {
@@ -390,6 +540,7 @@
         count += 1;
         hero.classList.add("dispatched");
         updateCounter();
+        if (count % MILESTONE_INTERVAL === 0) showMilestone(count);
         playChoo();
 
         for (let i = 0; i < PUFF_COUNT; i += 1) {
